@@ -63,11 +63,14 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 h2{font-size:24px;margin:0;font-weight:800}
 .count{color:var(--mute);font-size:14px}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-li.song{transition:background-color .4s;display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px;border-radius:14px;background:var(--card);animation:in .35s ease both}
+li.song{cursor:pointer;transition:background-color .4s,transform .15s;display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px;border-radius:14px;background:var(--card);animation:in .35s ease both}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
+li.song:hover{outline:2px solid color-mix(in srgb,var(--acc) 45%,transparent)}
+li.song:active{transform:scale(.99)}
 @media (prefers-reduced-motion:reduce){li.song{animation:none}}
-.song[data-c]{background:light-dark(color-mix(in srgb,var(--sm) 16%,#fbf9f4),color-mix(in srgb,var(--sm) 26%,#24231f));border-left:6px solid var(--sm)}
-.song[data-c] .listen{background:var(--sa)}
+:root.themed li.song{background:light-dark(color-mix(in srgb,var(--sm) 16%,#fbf9f4),color-mix(in srgb,var(--sm) 26%,#24231f));border-left:6px solid var(--sm)}
+:root.themed li.song .listen{background:var(--sa)}
+:root.themed .num{background:radial-gradient(circle,var(--sa) 0 22%,#14161f 23% 100%)}
 .num{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle,var(--acc) 0 22%,#14161f 23% 100%);display:grid;place-items:center;color:#fff;font-size:12px;font-weight:800}
 .st{font-weight:800;font-size:17px;line-height:1.25}
 .sa{color:var(--mute);font-size:15px}
@@ -183,8 +186,9 @@ function coverPalette(url){
   palCache.set(url,p);return p;
 }
 function applyTheme(pal){
-  const r=document.documentElement.style,props=['--band','--acc','--bg','--card','--line','--link','--bandInk','--chip'];
-  if(!pal||!HEX.test(pal.main)){props.forEach(p=>r.removeProperty(p));return}
+  const r=document.documentElement.style,props=['--band','--acc','--bg','--card','--line','--link','--bandInk','--chip','--sm','--sa'];
+  if(!pal||!HEX.test(pal.main)){props.forEach(p=>r.removeProperty(p));document.documentElement.classList.remove('themed');return}
+  document.documentElement.classList.add('themed');r.setProperty('--sm',pal.main);r.setProperty('--sa',darkenFor(pal.main,'#ffffff',4.5));
   const main=pal.main,acc=darkenFor(HEX.test(pal.accent)?pal.accent:main,'#ffffff',4.5);
   const light=contrast(main,'#2a2925')>=6;
   const band=light?main:darkenFor(main,'#f3f0e9',6);
@@ -267,16 +271,15 @@ function renderSongs(from){
   $('list').insertAdjacentHTML('beforeend',songs.slice(from).map((s,k)=>{const i=from+k;return `<li class="song" data-i="${i}">${s.thumb?`<img class="thumb" src="${esc(s.thumb)}" alt="" loading="lazy">`:'<div class="thumb"></div>'}<div><div class="st">${esc(s.title)}</div><div class="sa">${esc(s.artist)}</div>${s.rel||s.album?`<div class="why">${s.rel?`<span class="tag">${esc(s.rel)}</span>`:''}${esc(s.album||'')}</div>`:''}</div><div class="acts"><a class="listen" href="${esc(listenUrl(s))}" target="_blank" rel="noopener">▶ Listen</a><button class="use" type="button" data-i="${i}">Use this song</button><div class="small"></div></div></li>`}).join(''));
   $('count').textContent=songs.length?songs.length+' found':'';
   paintSvc();songs.slice(from).forEach(needLinks);
-  songs.slice(from).forEach((s,k)=>coverPalette(s.thumb).then(p=>tintCard($('list').querySelector(`li[data-i="${from+k}"]`),p)));
 }
-$('list').addEventListener('click',e=>{const b=e.target.closest('.use');if(!b)return;const s=songs[+b.dataset.i];if(s){start(s);scrollTo({top:0,behavior:'smooth'})}});
+$('list').addEventListener('click',e=>{if(e.target.closest('a'))return;const b=e.target.closest('.use')||e.target.closest('li.song');if(!b)return;const s=songs[+b.dataset.i];if(s){start(s);scrollTo({top:0,behavior:'smooth'})}});
 
 function setBusy(v){busy=v;document.body.classList.toggle('busy',v);$('more').disabled=v;
   if(v){$('state').hidden=false;$('state').className='state';$('state').textContent=songs.length?'Digging for more…':'Digging through the crates…'}}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function addToPool(list,cap){let n=0;const perArtist={};
   for(const t of list.map(slim).filter(Boolean)){
-    const k=(t.title+'|'+t.artist).toLowerCase();if(seen.has(t.id)||seen.has(k)||t.id===seed.id||k===(seed.title+'|'+seed.artist).toLowerCase()||pool.some(p=>p.id===t.id||(p.title+'|'+p.artist).toLowerCase()===k))continue;
+    const k=(t.title+'|'+t.artist).toLowerCase();if(nrm(t.title)===nrm(seed.title)||seen.has(t.id)||seen.has(k)||t.id===seed.id||k===(seed.title+'|'+seed.artist).toLowerCase()||pool.some(p=>p.id===t.id||(p.title+'|'+p.artist).toLowerCase()===k))continue;
     const ak=x=>x.artistId||nrm(x.artist);
     if(ak(t)===ak(seed)&&songs.concat(pool).filter(x=>ak(x)===ak(seed)).length>=3)continue;
     perArtist[ak(t)]=(perArtist[ak(t)]||0)+1;if(perArtist[ak(t)]>cap)continue;
@@ -383,10 +386,17 @@ async function loadSamples(){
   try{
     const g=async path=>{const r=await fetch('https://api.genius.com/'+path+(path.includes('?')?'&':'?')+'access_token='+encodeURIComponent(GENIUS_TOKEN));if(!r.ok)throw new Error('genius '+r.status);return (await r.json()).response};
     const nt=nrm(seed.title),na=nrm(firstArtist(seed.artist));
-    const hits=((await g('search?q='+encodeURIComponent(seed.title+' '+firstArtist(seed.artist)))).hits||[]).map(h=>h.result).filter(Boolean);
+    const noThe=x=>x.replace(/^the/,'');const na2=noThe(na);
+    const an=r=>noThe(nrm(r.primary_artist&&r.primary_artist.name));
+    const exact=r=>nrm(r.title)===nt&&(an(r).includes(na2)||na2.includes(an(r)));
+    const loose=r=>an(r).includes(na2)&&nrm(r.title).includes(nt)&&!/\b(kid|kids|remix|live|version|demo|medley|instrumental)\b/i.test(r.title);
+    const look=async q=>((await g('search?q='+encodeURIComponent(q))).hits||[]).map(h=>h.result).filter(Boolean);
+    // check every search for an exact match before settling for a looser one
+    const pool=[];let hit=null;
+    for(const q of [seed.title+' '+firstArtist(seed.artist),seed.title,seed.title+' '+firstArtist(seed.artist).replace(/^the\s+/i,'')]){
+      if(myGen!==gen)return;pool.push(...await look(q));hit=pool.find(exact);if(hit)break}
+    if(!hit)hit=pool.find(loose);
     if(myGen!==gen)return;
-    const an=r=>nrm(r.primary_artist&&r.primary_artist.name);
-    const hit=hits.find(r=>nrm(r.title)===nt&&(an(r).includes(na)||na.includes(an(r))))||hits.find(r=>an(r).includes(na)&&nrm(r.title).includes(nt));
     if(!hit){done=true;showMsg('Genius doesn\'t have this song, so there\'s no sample info for it.');return}
     const song=(await g('songs/'+hit.id+'?text_format=plain')).song;if(myGen!==gen)return;
     const want={samples:'Sample',interpolates:'Interpolation'},raw=[];
@@ -442,17 +452,39 @@ let sugg=[],st,sq=0;
 const qq=v=>String(v).replace(/"/g,'').replace(/[^\p{L}\p{N}\s'’.,&$!?+\-]/gu,' ').replace(/\s+/g,' ').trim();
 function buildQuery(){const t=qq($('q').value),a=qq($('ar').value);
   if(t&&a)return `track:"${t}" artist:"${a}"`;if(t)return t;if(a)return `artist:"${a}"`;return ''}
+function songsBy(){const m=qq($('q').value).match(/^(?:(?:some|any|the|best|top|good)\s+)?(?:songs?|music|tracks?|hits|stuff)\s+(?:by|from)\s+(.+)$/i);if(m&&!qq($('ar').value)){$('ar').value=m[1];$('q').value=''}}
+const junk=x=>/karaoke|in the style of|originally performed|tribute|made famous|backing track|as made popular/i.test(String(x&&((x.title||'')+' '+(x.artist&&x.artist.name||'')+' '+(x.album&&x.album.title||''))));
 async function searchTracks(limit){
+  songsBy();
   const query=buildQuery();if(!query)return [];
   if(!qq($('q').value)){
     const a=await dz(`search/artist?q=${encodeURIComponent(qq($('ar').value))}&limit=1`);const art=(a.data||[])[0];
-    if(art){const top=await dz(`artist/${art.id}/top?limit=${Math.max(limit,5)}`);if((top.data||[]).length)return top.data.slice(0,limit)}
+    if(art){const top=await dz(`artist/${art.id}/top?limit=25`);const own=(top.data||[]).filter(t=>t&&t.artist&&t.artist.id===art.id);const list=own.length?own:(top.data||[]);if(list.length)return list.slice(0,limit)}
   }
-  let r=await dz(`search/track?q=${encodeURIComponent(query)}&limit=${limit}`);
-  if(!(r.data||[]).length){const loose=(qq($('q').value)+' '+qq($('ar').value)).trim();r=await dz(`search/track?q=${encodeURIComponent(loose)}&limit=${limit}`)}
-  const t=qq($('q').value).toLowerCase(),data=r.data||[];
-  if(t&&!qq($('ar').value)){const sc=x=>{const n=String(x&&(x.title_short||x.title)||'').toLowerCase();return n===t?0:n.startsWith(t)?1:n.includes(t)?2:3};return data.map((x,i)=>[x,i]).sort((a,b)=>sc(a[0])-sc(b[0])||a[1]-b[1]).map(p=>p[0])}
-  return data;
+  const L=Math.max(limit,25);
+  let r=await dz(`search/track?q=${encodeURIComponent(query)}&limit=${L}`);
+  if(!(r.data||[]).length){const loose=(qq($('q').value)+' '+qq($('ar').value)).trim();r=await dz(`search/track?q=${encodeURIComponent(loose)}&limit=${L}`)}
+  // if nothing matches the typed artist (maybe it's a movie or album name), also look at the song on its own
+  if(qq($('ar').value)&&qq($('q').value)){const ta0=nrm(qq($('ar').value));const hit=(r.data||[]).some(x=>{const an=nrm(x.artist&&x.artist.name),al=nrm(x.album&&x.album.title);return an&&(an.includes(ta0)||ta0.includes(an))||al.includes(ta0)});
+    {const r2=await dz(`search/track?q=${encodeURIComponent(qq($('q').value))}&limit=${L}`).catch(()=>({data:[]}));r={data:[...(r.data||[]),...(r2.data||[])]}}}
+  const t=qq($('q').value).toLowerCase(),data=(r.data||[]).filter(x=>!junk(x)).length?(r.data||[]).filter(x=>!junk(x)):(r.data||[]);
+  // pick the original: right artist (or its album/soundtrack), right title, not a remix or cover, then the most popular
+  const ta=nrm(qq($('ar').value)),tt=nrm(t);
+  const remixy=x=>/\b(remix|mix|cover|instrumental|sped up|slowed|nightcore|rework|bootleg|8d audio|lofi|lo-fi|piano version|re-?recorded)\b/i.test(String(x&&x.title||''))?1:0;
+  const full=v=>String(v||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
+  const lev=(a,b)=>{if(Math.abs(a.length-b.length)>3)return 9;const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]};
+  const tf=full(t);
+  // how well a title matches what was typed: exact, a tiny typo, starts with it, contains it, or not at all
+  const titleScore=x=>{if(!tt)return 0;const n=nrm(x.title_short||x.title),f=full(x.title_short||x.title);
+    const an=full(x.artist&&x.artist.name).replace(/^the/,'');
+    // "drake gods plan": the artist's name typed before or after the title is the best match of all
+    if(an.length>=3&&n.length>=3&&(tf===an+n||tf===n+an||tf==='the'+an+n||tf===n+'the'+an))return -.5;
+    if(n===tt||f===tf)return 0;if(n.length>=3&&an&&((tf.startsWith(n)&&an.includes(tf.slice(n.length).replace(/^the/,'').slice(0,6)))||(tf.endsWith(n)&&an.includes(tf.slice(0,tf.length-n.length).replace(/^the/,'').slice(0,6)))))return .2;if(tf.length>4&&(lev(n,tt)<=2||lev(f,tf)<=2))return .5;if(n.startsWith(tt)||f.startsWith(tf))return 1;if(n.includes(tt)||f.includes(tf))return 2;return 6};
+  const sc=x=>{if(!x)return 99;const n=nrm(x.title_short||x.title),an=nrm(x.artist&&x.artist.name),al=nrm(x.album&&x.album.title);
+    return (ta&&!(an&&(an.includes(ta)||ta.includes(an))||al.includes(ta))?4:0)+titleScore(x)+remixy(x)};
+  const pop=x=>ta?((x&&x.rank)||0):0;
+  const seenIds=new Set();const uniq=data.filter(x=>x&&!seenIds.has(x.id)&&seenIds.add(x.id));
+  return uniq.map((x,i)=>[x,i]).sort((a,b)=>sc(a[0])-sc(b[0])||pop(b[0])-pop(a[0])||a[1]-b[1]).map(p=>p[0]).slice(0,limit);
 }
 async function suggest(){
   const my=++sq;if(qq($('q').value).length+qq($('ar').value).length<2){$('sugg').hidden=true;sugg=[];return}
